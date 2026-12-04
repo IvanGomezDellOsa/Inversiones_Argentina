@@ -2,12 +2,12 @@ import os
 import json
 import time
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import httpx
 from google import genai
 from google.genai import errors as genai_errors
-from google.genai.types import GenerateContentConfig, Tool, GoogleSearch, HttpOptions
+from google.genai.types import GenerateContentConfig, HttpOptions
 from dotenv import load_dotenv
 
 logging.basicConfig(level=logging.INFO)
@@ -29,25 +29,17 @@ def get_client():
     return _client
 
 def construir_prompt(tweets_lista):
-    fecha_hoy = datetime.now().strftime("%Y-%m-%d")
-    fecha_hace_7_dias = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
-
     fuentes_scrapeadas = "\n".join(tweets_lista) if tweets_lista else "No hay publicaciones relevantes en este periodo."
 
     prompt = f"""
 Eres un extractor de datos económicos experto especializado en Argentina.
 
-Tenés dos fuentes de datos:
-
-FUENTE 1 — Publicaciones recientes sobre inversión en Argentina. Cada línea indica su origen entre paréntesis: "(RIGI)" es el registro oficial de grandes inversiones del Ministerio de Economía (dato confiable, ya estructurado); "(EconoJournal)", "(Infobae Economía)", "(Bichos de Campo)" y otros son portales periodísticos; "(@zubel_ok)" y "(@LuisCaputoAR)" son cuentas de X. Un mismo proyecto puede aparecer varias veces o con distinto encuadre (anuncio, aprobación, adhesión al RIGI): consolidá todo en un único registro, sin duplicar.
+Hoy es {datetime.now():%Y-%m-%d}. Publicaciones recientes sobre inversión en Argentina. Cada línea indica su origen entre paréntesis: "(RIGI)" es el registro oficial de grandes inversiones del Ministerio de Economía (dato confiable, ya estructurado); "(EconoJournal)", "(Infobae Economía)", "(Bichos de Campo)" y otros son portales periodísticos; "(@zubel_ok)" y "(@LuisCaputoAR)" son cuentas de X. Un mismo proyecto puede aparecer varias veces o con distinto encuadre (anuncio, aprobación, adhesión al RIGI): consolidá todo en un único registro, sin duplicar.
 ---
 {fuentes_scrapeadas}
 ---
 
-FUENTE 2 — Buscá en Google noticias publicadas entre el {fecha_hace_7_dias} y el {fecha_hoy} sobre inversiones privadas en Argentina. Excluye cualquier noticia publicada antes del {fecha_hace_7_dias}.
-Prestá atención especial a rubros que las fuentes de arriba cubren poco: agroindustria (plantas de molienda, aceiteras, puertos graneleros), retail y consumo masivo (cadenas que abren locales o desembarcan en el país), automotriz, farmacéutica, logística y tecnología (data centers).
-
-Procesá ambas fuentes y devuelve ÚNICAMENTE un array JSON válido, sin texto adicional, sin markdown, sin emojis.
+Procesá las publicaciones y devuelve ÚNICAMENTE un array JSON válido, sin texto adicional, sin markdown, sin emojis.
 No agregues bajo ningún punto de vista referencias ni citas como [1], [2], [3] dentro de los campos. Limpiá cualquier vestigio HTML de las cadenas de texto.
 
 REGLA CENTRAL: el registro existe solo si una empresa privada concreta compromete capital en un activo productivo en Argentina — una obra, una planta, una mina, un pozo, un gasoducto, un data center, una red de locales, equipamiento productivo. Si no hay activo productivo, no hay registro.
@@ -95,7 +87,7 @@ def procesar_con_gemini(tweets_lista):
         return None
     prompt = construir_prompt(tweets_lista)
 
-    logger.info("Enviando prompt a Gemini 2.5 Flash con Grounding activado...")
+    logger.info("Enviando prompt a Gemini 3.5 Flash-Lite...")
     try:
         # Los 503 y los cortes de conexión son transitorios: reintentar antes de perder el ciclo de 72hs
         intentos_maximos = 4
@@ -103,11 +95,11 @@ def procesar_con_gemini(tweets_lista):
         for intento in range(1, intentos_maximos + 1):
             try:
                 response = client.models.generate_content(
-                    model="gemini-2.5-flash",
+                    model="gemini-3.5-flash-lite",
                     contents=prompt,
                     config=GenerateContentConfig(
                         temperature=0.1,
-                        tools=[Tool(google_search=GoogleSearch())]
+                        response_mime_type="application/json"
                     )
                 )
                 break
@@ -124,11 +116,8 @@ def procesar_con_gemini(tweets_lista):
         texto_crudo = response.text
         logger.info(f"Texto crudo de Gemini (primeros 500 chars): {texto_crudo[:500]}")
 
-        # Limpieza de bloques markdown (Grounding no admite JSON nativo)
-        texto_limpio = texto_crudo.replace("```json", "").replace("```", "").strip()
-
         try:
-            array_json = json.loads(texto_limpio)
+            array_json = json.loads(texto_crudo)
             if not isinstance(array_json, list):
                 logger.error("Gemini no devolvió una lista JSON.")
                 return None

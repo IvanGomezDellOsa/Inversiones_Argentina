@@ -5,7 +5,7 @@
 🌐 **Deploy en producción:** [inversionesargentina.com.ar](https://inversionesargentina.com.ar)
 🎬 **Video de presentación:** [Ver en YouTube](https://youtu.be/aFhefFVcW4M)
 
-Agregador web automatizado que recopila, estructura y lista inversiones privadas realizadas o anunciadas en Argentina. El sistema combina el registro oficial RIGI, cuentas especializadas de X, feeds RSS de medios de distintos rubros y búsqueda en Google vía IA generativa, y expone los datos a través de una API REST hacia un frontend en forma de cronología interactiva. Cada 72 horas, las nuevas inversiones detectadas se publican automáticamente tanto en la web como en el canal de Telegram.
+Agregador web automatizado que recopila, estructura y lista inversiones privadas realizadas o anunciadas en Argentina. El sistema combina el registro oficial RIGI, cuentas especializadas de X, y feeds RSS de medios de distintos rubros, los estructura con IA generativa y expone los datos a través de una API REST hacia un frontend en forma de cronología interactiva. Cada 72 horas, las nuevas inversiones detectadas se publican automáticamente tanto en la web como en el canal de Telegram.
 
 ---
 
@@ -22,7 +22,7 @@ GitHub Actions (cron cada 72hs)
 ↓
 Filtro de relevancia (determinista, sin costo)
 ↓
-Gemini 2.5 Flash + Google Search Grounding  →  extracción a JSON
+Gemini 3.5 Flash-Lite  →  extracción a JSON
 ↓
 Validación, normalización y filtro de operaciones no productivas
 ↓
@@ -51,7 +51,7 @@ Next.js con render en servidor (inversionesargentina.com.ar)
 | **Scraping de X** | API REST v2 de Apify (actor configurable por entorno) |
 | **Fuentes web** | Feeds RSS de medios de economía, energía y agroindustria |
 | **Fuente oficial** | Portal público del RIGI (argentina.gob.ar) |
-| **IA Generativa** | Google Gemini 2.5 Flash con Google Search Grounding |
+| **IA Generativa** | Google Gemini 3.5 Flash-Lite |
 | **Juicio semántico** | Jev (TypeSafe AI) — opcional, se activa por variable de entorno |
 | **Embeddings** | `gemini-embedding-2-preview` (768 dimensiones) |
 | **Base de datos** | Neon PostgreSQL con extensiones `pgvector` y `unaccent` |
@@ -84,8 +84,8 @@ Next.js con render en servidor (inversionesargentina.com.ar)
 **2. Filtro de relevancia**
 Antes de gastar un token de Gemini, un filtro determinista descarta el ruido estructural de los feeds. Prioriza recall: ante la duda deja pasar, porque descartar de más significa perder una inversión real.
 
-**3. Extracción con Gemini + Grounding**
-El material recolectado entra como primera fuente y Gemini busca en Google noticias adicionales del período como segunda, con foco explícito en los rubros que las fuentes propias cubren poco. Devuelve un array JSON con `empresa`, `descripcion`, `monto_usd`, `fecha_anuncio`, `estado`, `ubicacion` y `empleos`.
+**3. Extracción con Gemini**
+El material recolectado entra en un único prompt y Gemini devuelve un array JSON con `empresa`, `descripcion`, `monto_usd`, `fecha_anuncio`, `estado`, `ubicacion` y `empleos`.
 
 **4. Validación y filtrado de lo que no es inversión**
 Se validan tipos, estados y fechas, y se normalizan los montos. Una red determinista descarta lo que no es una inversión productiva nueva: emisiones de deuda y obligaciones negociables, préstamos, constituciones de sociedades, compraventa de acciones y M&A, contratos ganados por proveedores, lanzamientos de productos o servicios, y cifras agregadas de cartera.

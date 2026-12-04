@@ -234,17 +234,17 @@ def run_ingesta():
         )
 
         if not publicaciones:
-            logger.warning("No se obtuvo material de ninguna fuente. Gemini buscará solo en Google.")
+            logger.warning("No se obtuvo material de ninguna fuente. No hay nada que procesar.")
 
-        logger.info("Procesando contenido con Gemini (interpreta y busca en Google)...")
-        inversiones_crudo = procesar_con_gemini(publicaciones)
+        logger.info("Procesando contenido con Gemini...")
+        inversiones_crudo = procesar_con_gemini(publicaciones) if publicaciones else []
         metricas["Extraídas por Gemini"] = len(inversiones_crudo or [])
 
         # None = Gemini falló (se pierde el ciclo); [] = respondió sin hallazgos.
         estado["Gemini"] = {
             "items": len(inversiones_crudo or []),
             "ok": inversiones_crudo is not None,
-            "detalle": "extracción y búsqueda en Google",
+            "detalle": "extracción",
         }
 
         if not inversiones_crudo:
